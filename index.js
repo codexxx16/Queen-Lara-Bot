@@ -1,6 +1,6 @@
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, makeCacheableSignalKeyStore } = require('@whiskeysockets/baileys');
 const pino = require('pino');
-const readline = require('readline');
+
 const fs = require('fs');
 require('dotenv').config();
 
@@ -24,17 +24,7 @@ let aiModeEnabled = false;
 // Logger
 const logger = pino({ level: 'silent' });
 
-// Readline interface for terminal input
-const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout
-});
 
-function question(prompt) {
-    return new Promise((resolve) => {
-        rl.question(prompt, resolve);
-    });
-}
 
 async function startBot() {
     console.log('╔══════════════════════════════════════╗');
@@ -55,21 +45,21 @@ async function startBot() {
         browser: ['Queen Lara', 'Chrome', '1.0.0']
     });
 
-    // If not registered, ask for phone number and use pairing code
+    // If not registered, use phone number from .env to request pairing code
     if (!sock.authState.creds.registered) {
-        console.log('📱 No session found. Starting pairing process...\n');
-        
-        const phoneNumber = await question('Enter your WhatsApp number (with country code, e.g., 27xxxxxxxxx): ');
+        const phoneNumber = OWNER_NUMBER;
         const cleanNumber = phoneNumber.replace(/[^0-9]/g, '');
         
         if (!cleanNumber || cleanNumber.length < 10) {
-            console.log('❌ Invalid phone number. Please restart and try again.');
+            console.log('❌ Invalid or missing OWNER_NUMBER in .env file.');
+            console.log('Please set OWNER_NUMBER=your_number_with_country_code in .env and restart.');
             process.exit(1);
         }
 
-        console.log('\n⏳ Requesting pairing code...\n');
+        console.log(`📱 No session found. Starting pairing for: ${cleanNumber}`);
+        console.log('⏳ Requesting pairing code...\n');
         
-        // Small delay to ensure connection is ready
+        // Delay to ensure connection is ready
         await new Promise(resolve => setTimeout(resolve, 3000));
         
         try {
