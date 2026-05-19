@@ -1,10 +1,10 @@
 {
   "name": "queen-lara-bot",
-  "version": "1.0.0",
-  "description": "Queen Lara - A WhatsApp Bot by CharlessDev",
+  "version": "1.0.1",
+  "description": "Queen Lara - A lightweight WhatsApp Bot by CharlessDev",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node --max-old-space-size=200 index.js"
   },
   "keywords": ["whatsapp", "bot", "baileys", "queen-lara"],
   "author": "CharlessDev",
@@ -16,12 +16,9 @@
   "dependencies": {
     "@whiskeysockets/baileys": "^6.7.16",
     "pino": "^9.6.0",
-    "qrcode-terminal": "^0.12.0",
-    "readline": "^1.3.0",
     "dotenv": "^16.4.7",
     "axios": "^1.7.9",
     "cheerio": "^1.0.0",
-    "fluent-ffmpeg": "^2.1.3",
     "@google/generative-ai": "^0.21.0"
   }
 }

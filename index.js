@@ -1,16 +1,7 @@
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, makeCacheableSignalKeyStore } = require('@whiskeysockets/baileys');
 const pino = require('pino');
-
 const fs = require('fs');
 require('dotenv').config();
-
-// Import command handlers
-const menuCmd = require('./commands/menu');
-const songCmd = require('./commands/song');
-const videoCmd = require('./commands/video');
-const imageCmd = require('./commands/image');
-const aiCmd = require('./commands/ai');
-const supportCmd = require('./commands/support');
 
 // Bot configuration
 const BOT_NAME = 'Queen Lara';
@@ -21,10 +12,8 @@ const OWNER_NUMBER = process.env.OWNER_NUMBER || '';
 // AI mode state
 let aiModeEnabled = false;
 
-// Logger
+// Silent logger to save memory
 const logger = pino({ level: 'silent' });
-
-
 
 async function startBot() {
     console.log('╔══════════════════════════════════════╗');
@@ -42,26 +31,27 @@ async function startBot() {
         },
         printQRInTerminal: false,
         logger,
-        browser: ['Queen Lara', 'Chrome', '1.0.0']
+        browser: ['Queen Lara', 'Chrome', '1.0.0'],
+        syncFullHistory: false,
+        generateHighQualityLinkPreview: false
     });
 
     // If not registered, use phone number from .env to request pairing code
     if (!sock.authState.creds.registered) {
-        const phoneNumber = OWNER_NUMBER;
-        const cleanNumber = phoneNumber.replace(/[^0-9]/g, '');
-        
+        const cleanNumber = OWNER_NUMBER.replace(/[^0-9]/g, '');
+
         if (!cleanNumber || cleanNumber.length < 10) {
             console.log('❌ Invalid or missing OWNER_NUMBER in .env file.');
-            console.log('Please set OWNER_NUMBER=your_number_with_country_code in .env and restart.');
+            console.log('Set OWNER_NUMBER=your_number_with_country_code in .env and restart.');
             process.exit(1);
         }
 
         console.log(`📱 No session found. Starting pairing for: ${cleanNumber}`);
         console.log('⏳ Requesting pairing code...\n');
-        
-        // Delay to ensure connection is ready
-        await new Promise(resolve => setTimeout(resolve, 3000));
-        
+
+        // Wait for connection to be ready before requesting code
+        await new Promise(resolve => setTimeout(resolve, 8000));
+
         try {
             const code = await sock.requestPairingCode(cleanNumber);
             console.log('╔══════════════════════════════════════╗');
@@ -92,7 +82,7 @@ async function startBot() {
                 console.log('🔄 Reconnecting...');
                 startBot();
             } else {
-                console.log('🚪 Logged out. Please delete auth_info folder and restart.');
+                console.log('🚪 Logged out. Delete auth_info folder and restart.');
                 process.exit(1);
             }
         } else if (connection === 'open') {
@@ -101,24 +91,12 @@ async function startBot() {
 
             // Send welcome message to self
             const ownerJid = sock.user.id;
-            const welcomeMessage = `╔══════════════════════════════════════╗
-║         👑 *Queen Lara* 👑           ║
-╠══════════════════════════════════════╣
-║                                      ║
-║  ✅ Bot connected successfully!      ║
-║                                      ║
-║  📛 Bot: ${BOT_NAME}                 ║
-║  👨‍💻 Dev: ${DEVELOPER}                ║
-║  📦 Repo: ${REPO_URL}               ║
-║                                      ║
-║  Type .menu to see commands          ║
-║                                      ║
-╚══════════════════════════════════════╝`;
+            const welcomeMessage = `👑 *Queen Lara* 👑\n\n✅ Bot connected successfully!\n\n📛 Bot: ${BOT_NAME}\n👨‍💻 Dev: ${DEVELOPER}\n📦 Repo: ${REPO_URL}\n\nType .menu to see commands`;
 
             try {
                 await sock.sendMessage(ownerJid, { text: welcomeMessage });
             } catch (e) {
-                console.log('Note: Could not send welcome message to self.');
+                console.log('Note: Could not send welcome message.');
             }
         }
     });
@@ -132,18 +110,21 @@ async function startBot() {
 
         const msg = m.messages[0];
         if (!msg.message) return;
-        if (msg.key.fromMe) return; // Don't respond to own messages
+        if (msg.key.fromMe) return;
 
         const sender = msg.key.remoteJid;
-        const text = msg.message.conversation || 
-                     msg.message.extendedTextMessage?.text || 
+        const text = msg.message.conversation ||
+                     msg.message.extendedTextMessage?.text ||
                      msg.message.imageMessage?.caption || '';
 
-        const botInfo = { BOT_NAME, DEVELOPER, REPO_URL, OWNER_NUMBER };
-
-        // Handle AI mode - respond to all messages when enabled
+        // Handle AI mode
         if (aiModeEnabled && text && !text.startsWith('.')) {
-            await aiCmd.handleAiReply(sock, msg, sender, text);
+            try {
+                const aiCmd = require('./commands/ai');
+                await aiCmd.handleAiReply(sock, msg, sender, text);
+            } catch (e) {
+                console.error('AI error:', e.message);
+            }
             return;
         }
 
@@ -152,40 +133,45 @@ async function startBot() {
 
         const args = text.slice(1).trim().split(/ +/);
         const command = args.shift().toLowerCase();
+        const botInfo = { BOT_NAME, DEVELOPER, REPO_URL, OWNER_NUMBER };
 
-        console.log(`📨 Command received: .${command} from ${sender}`);
+        console.log(`📨 Command: .${command} from ${sender}`);
 
         try {
             switch (command) {
-                case 'menu':
-                    await menuCmd.execute(sock, msg, sender, botInfo);
+                case 'menu': {
+                    const cmd = require('./commands/menu');
+                    await cmd.execute(sock, msg, sender, botInfo);
                     break;
-
-                case 'song':
+                }
+                case 'song': {
                     if (!args.length) {
-                        await sock.sendMessage(sender, { text: '❌ Please provide a song name.\nUsage: .song <song name>' });
+                        await sock.sendMessage(sender, { text: '❌ Usage: .song <song name>' });
                         return;
                     }
-                    await songCmd.execute(sock, msg, sender, args.join(' '));
+                    const cmd = require('./commands/song');
+                    await cmd.execute(sock, msg, sender, args.join(' '));
                     break;
-
-                case 'video':
+                }
+                case 'video': {
                     if (!args.length) {
-                        await sock.sendMessage(sender, { text: '❌ Please provide a video name.\nUsage: .video <video name>' });
+                        await sock.sendMessage(sender, { text: '❌ Usage: .video <video name>' });
                         return;
                     }
-                    await videoCmd.execute(sock, msg, sender, args.join(' '));
+                    const cmd = require('./commands/video');
+                    await cmd.execute(sock, msg, sender, args.join(' '));
                     break;
-
-                case 'image':
+                }
+                case 'image': {
                     if (!args.length) {
-                        await sock.sendMessage(sender, { text: '❌ Please provide a search query.\nUsage: .image <query>' });
+                        await sock.sendMessage(sender, { text: '❌ Usage: .image <query>' });
                         return;
                     }
-                    await imageCmd.execute(sock, msg, sender, args.join(' '));
+                    const cmd = require('./commands/image');
+                    await cmd.execute(sock, msg, sender, args.join(' '));
                     break;
-
-                case 'ai':
+                }
+                case 'ai': {
                     if (!args.length) {
                         await sock.sendMessage(sender, { text: '❌ Usage: .ai on / .ai off' });
                         return;
@@ -196,28 +182,29 @@ async function startBot() {
                         await sock.sendMessage(sender, { text: '🤖 *AI Mode Activated!*\nGemini will now respond to all messages.\nType .ai off to disable.' });
                     } else if (mode === 'off') {
                         aiModeEnabled = false;
-                        await sock.sendMessage(sender, { text: '🔕 *AI Mode Deactivated!*\nGemini will no longer auto-reply.' });
+                        await sock.sendMessage(sender, { text: '🔕 *AI Mode Deactivated!*' });
                     } else {
                         await sock.sendMessage(sender, { text: '❌ Usage: .ai on / .ai off' });
                     }
                     break;
-
-                case 'support':
-                    await supportCmd.execute(sock, msg, sender, botInfo);
+                }
+                case 'support': {
+                    const cmd = require('./commands/support');
+                    await cmd.execute(sock, msg, sender, botInfo);
                     break;
-
+                }
                 default:
-                    await sock.sendMessage(sender, { text: `❌ Unknown command: .${command}\nType .menu to see available commands.` });
+                    await sock.sendMessage(sender, { text: `❌ Unknown command: .${command}\nType .menu for commands.` });
                     break;
             }
         } catch (err) {
-            console.error(`Error handling command .${command}:`, err);
-            await sock.sendMessage(sender, { text: '❌ An error occurred while processing your command. Please try again.' });
+            console.error(`Error .${command}:`, err.message);
+            await sock.sendMessage(sender, { text: '❌ Error processing command. Try again.' });
         }
     });
 }
 
-// Start the bot
+// Start
 startBot().catch(err => {
     console.error('Fatal error:', err);
     process.exit(1);
